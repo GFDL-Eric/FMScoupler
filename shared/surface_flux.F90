@@ -209,7 +209,7 @@ subroutine surface_flux_1d (                                           &
      rough_mom, rough_heat, rough_moist, rough_scale, gust,            &
      flux_t, flux_q, flux_r, flux_u, flux_v,                           &
      cd_m,      cd_t,       cd_q,                                      &
-     w_atm,     u_star,     b_star,     q_star,                        &
+     w_atm,     w_10N, u_star,     b_star,     q_star,                 & !BGR
      dhdt_surf, dedt_surf,  dedq_surf,  drdt_surf,                     &
      dhdt_atm,  dedq_atm,   dtaudu_atm, dtaudv_atm,                    &
      dt,        land,      seawater,     avail  )
@@ -247,6 +247,7 @@ subroutine surface_flux_1d (                                           &
                                      dtaudu_atm, & !< Derivative of zonal wind stress with respect to the lowest level zonal wind speed of the atmos
                                      dtaudv_atm, & !< Derivative of meridional wind stress with respect to the lowest level meridional wind speed of the atmos
                                      w_atm, & !< Absolute wind at the lowest atmospheric level
+                                     w_10N, & !< Neutral relative wind at 10m height ! BGR
                                      u_star, & !< Turbulent velocity scale
                                      b_star, & !< Turbulent buoyant scale
                                      q_star, & !< Turbulent moisture scale
@@ -373,7 +374,7 @@ subroutine surface_flux_1d (                                           &
   ! override with ocean fluxes from NCAR calculation
   if ((ncar_ocean_flux .or. ncar_ocean_flux_orig) .and. (.not.ncar_ocean_flux_multilevel)) then
     call  ncar_ocean_fluxes (w_atm, th_atm, t_surf0, q_atm, q_surf0, z_atm, &
-                             seawater, cd_m, cd_t, cd_q, u_star, b_star     )
+                             seawater, cd_m, cd_t, cd_q, u_star, b_star, w_10N)!BGR
   end if
 
   if (ncar_ocean_flux_multilevel) then
@@ -515,6 +516,7 @@ subroutine surface_flux_0d (                                                 &
                        dtaudu_atm_0, & !< Derivative of zonal wind stress with respect to the lowest level zonal wind speed of the atmos
                        dtaudv_atm_0, & !< Derivative of meridional wind stress with respect to the lowest level meridional wind speed of the atmos
                        w_atm_0, & !< Absolute wind at the lowest atmospheric level
+                       w_10N_0, & !< Relative neutral wind at 10m height
                        u_star_0, & !< Turbulent velocity scale
                        b_star_0, & !< Turbulent buoyant scale
                        q_star_0, & !< Turbulent moisture scale
@@ -535,7 +537,7 @@ subroutine surface_flux_0d (                                                 &
        flux_t,    flux_q,     flux_r,    flux_u,  flux_v,    &
        dhdt_surf, dedt_surf,  dedq_surf, drdt_surf,          &
        dhdt_atm,  dedq_atm,   dtaudu_atm,dtaudv_atm,         &
-       w_atm,     u_star,     b_star,    q_star,             &
+       w_atm,     w_10N,    u_star,   b_star,  q_star,       & !BGR
        cd_m,      cd_t,       cd_q
   real, dimension(1) :: q_surf
 
@@ -570,7 +572,7 @@ subroutine surface_flux_0d (                                                 &
        rough_mom, rough_heat, rough_moist, rough_scale, gust,            &
        flux_t, flux_q, flux_r, flux_u, flux_v,                           &
        cd_m,      cd_t,       cd_q,                                      &
-       w_atm,     u_star,     b_star,     q_star,                        &
+       w_atm, w_10N,  u_star,    b_star,    q_star,                      & !BGR
        dhdt_surf, dedt_surf,  dedq_surf,  drdt_surf,                     &
        dhdt_atm,  dedq_atm,   dtaudu_atm, dtaudv_atm,                    &
        dt,        land,      seawater, avail  )
@@ -589,6 +591,7 @@ subroutine surface_flux_0d (                                                 &
   dtaudu_atm_0 = dtaudu_atm(1)
   dtaudv_atm_0 = dtaudv_atm(1)
   w_atm_0      = w_atm(1)
+  w_10N_0      = w_10N(1) !BGR
   u_star_0     = u_star(1)
   b_star_0     = b_star(1)
   q_star_0     = q_star(1)
@@ -606,7 +609,7 @@ subroutine surface_flux_2d (                                           &
      rough_mom, rough_heat, rough_moist, rough_scale, gust,            &
      flux_t,    flux_q,     flux_r,    flux_u,    flux_v,              &
      cd_m,      cd_t,       cd_q,                                      &
-     w_atm,     u_star,     b_star,     q_star,                        &
+     w_atm,     w_10N,      u_star,     b_star,     q_star,            & !BGR
      dhdt_surf, dedt_surf,  dedq_surf,  drdt_surf,                     &
      dhdt_atm,  dedq_atm,   dtaudu_atm, dtaudv_atm,                    &
      dt,        land,       seawater,  avail  )
@@ -645,6 +648,7 @@ subroutine surface_flux_2d (                                           &
                                        dtaudu_atm, & !< Derivative of zonal wind stress with respect to the lowest level zonal wind speed of the atmos
                                        dtaudv_atm, & !< Derivative of meridional wind stress with respect to the lowest level meridional wind speed of the atmos
                                        w_atm, & !< Absolute wind at the lowest atmospheric level
+                                       w_10N, & !< Relative neutral 10m wind speed !BGR
                                        u_star, & !< Turbulent velocity scale
                                        b_star, & !< Turbulent buoyant scale
                                        q_star, & !< Turbulent moisture scale
@@ -665,7 +669,7 @@ subroutine surface_flux_2d (                                           &
           rough_mom(:,j), rough_heat(:,j), rough_moist(:,j), rough_scale(:,j), gust(:,j),                 &
           flux_t(:,j),    flux_q(:,j),     flux_r(:,j),    flux_u(:,j),    flux_v(:,j),                   &
           cd_m(:,j),      cd_t(:,j),       cd_q(:,j),                                                     &
-          w_atm(:,j),     u_star(:,j),     b_star(:,j),     q_star(:,j),                                  &
+          w_atm(:,j),     w_10N(:,j),      u_star(:,j),     b_star(:,j),     q_star(:,j),                 & !BGR
           dhdt_surf(:,j), dedt_surf(:,j),  dedq_surf(:,j),  drdt_surf(:,j),                               &
           dhdt_atm(:,j),  dedq_atm(:,j),   dtaudu_atm(:,j), dtaudv_atm(:,j),                              &
           dt,             land(:,j),       seawater(:,j),  avail(:,j)  )
@@ -708,17 +712,22 @@ end subroutine surface_flux_init
 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~!
 !
 subroutine ncar_ocean_fluxes (u_del, t, ts, q, qs, z, avail, &
-                              cd, ch, ce, ustar, bstar       )
+                              cd, ch, ce, ustar, bstar, u10N) !BGR
 real   , intent(in)   , dimension(:) :: u_del, t, ts, q, qs, z
 logical, intent(in)   , dimension(:) :: avail
-real   , intent(inout), dimension(:) :: cd, ch, ce, ustar, bstar
+real   , intent(inout), dimension(:) :: cd, ch, ce, ustar, bstar, u10N !BGR
 
   real :: cd_n10, ce_n10, ch_n10, cd_n10_rt    ! neutral 10m drag coefficients
   real :: cd_rt                                ! full drag coefficients @ z
   real :: zeta, x2, x, psi_m, psi_h            ! stability parameters
   real :: u, u10, tv, tstar, qstar, z0, xx, stab
   integer, parameter :: n_itts = 2
-  integer               i, j
+  !integer, parameter :: CT = 0 !prustogi
+
+  ! prustogi - 01192023 - Modification to increase number of iterations
+  !integer, parameter :: n_itts = 100 !20
+  !integer               i, j
+  integer               i, j, CT
 
   if(ncar_ocean_flux_orig) then
 
@@ -778,6 +787,7 @@ real   , intent(inout), dimension(:) :: cd, ch, ce, ustar, bstar
 
       do i=1,size(u_del(:))
          if (avail(i)) then
+             CT = 0;                                                 ! prustogi
              tv = t(i)*(1+0.608*q(i));
              u = max(u_del(i), 0.5);                                 ! 0.5 m/s floor on wind (undocumented NCAR)
              u10 = u;                                                ! first guess 10m wind
@@ -811,6 +821,10 @@ real   , intent(inout), dimension(:) :: cd, ch, ce, ustar, bstar
                     psi_h = 2*log((1+x2)/2);                                ! L-Y eqn. 8e
                 end if
 
+! PR: Here, u10 includes stability criteria, which is then used in the next
+! iteration of the drag coeffecient
+! Check if the u10n is going into the drag coeffecient calculation
+
                 u10 = u/(1+cd_n10_rt*(log(z(i)/10)-psi_m)/vonkarm);       ! L-Y eqn. 9
                 cd_n10 = (2.7/u10+0.142+0.0764*u10)/1e3;                  ! L-Y eqn. 6a again
                 cd_n10_rt = sqrt(cd_n10);
@@ -819,15 +833,26 @@ real   , intent(inout), dimension(:) :: cd, ch, ce, ustar, bstar
                 ch_n10 = (18.0*stab+32.7*(1-stab))*cd_n10_rt/1e3;         ! L-Y eqn. 6c again
                 z0 = 10*exp(-vonkarm/cd_n10_rt);                          ! diagnostic
 
+                u10N(i) = u10                                             ! BGR
                 xx = (log(z(i)/10)-psi_m)/vonkarm;
                 cd(i) = cd_n10/(1+cd_n10_rt*xx)**2;                       ! L-Y 10a
                 xx = (log(z(i)/10)-psi_h)/vonkarm;
                 ch(i) = ch_n10/(1+ch_n10*xx/cd_n10_rt)*sqrt(cd(i)/cd_n10) ! 10b (corrected code)
                 ce(i) = ce_n10/(1+ce_n10*xx/cd_n10_rt)*sqrt(cd(i)/cd_n10) ! 10c (corrected code)
              end do
+            ! wrong- PRINT *, "prustogi: U10N=", u10N(i,1), "prustogi: ustar:", ustar(i,1)
+            ! wrong- PRINT *, "prustogi: ustar=", ustar(i)
+            ! wrong- print*,  "prustogi: U10N=", u10N, "prustogi:ustar:",ustar
+            ! CT=CT+1
+            ! if (CT<100) then
+            !     print*,'prustogi, CT, U10VUSTAR, u',CT,u10N(i),ustar(i), u_del(i)
+            ! endif ! however many you want to output
          end if
       end do
-
+      ! wrong- print*,'...' 
+      ! wrong- print*,  "prustogi: U10N=", u10N, "prustogi:ustar:",ustar
+      ! wrong- print*,  "prustogi: U10N=", u10N(10,10), "prustogi: ustar:",ustar(10,10)
+      ! wrong- print*,'...' 
   endif
 
 end subroutine ncar_ocean_fluxes

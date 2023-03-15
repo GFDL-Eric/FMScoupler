@@ -32,6 +32,10 @@ module atmos_ocean_fluxes_calc_mod
   character(len=*), parameter :: mod_name = "cdwfe"
 
   real, parameter :: epsln=1.0e-30
+  integer         :: kw_dic = 0
+
+  namelist /atmos_ocean_fluxes_calc_nml/ kw_dic
+
 contains
   !> \brief Calculate the ocean gas fluxes. Units should be mol/m^2/s, upward flux is positive.
   !
@@ -62,6 +66,7 @@ contains
 
     integer                                 :: n
     integer                                 :: i
+    integer                                 :: ierr, io
     integer                                 :: length
     real, dimension(:), allocatable         :: kw
     real, dimension(:), allocatable         :: cair
@@ -80,6 +85,9 @@ contains
       endif
     endif
 
+    read (input_nml_file, atmos_ocean_fluxes_calc_nml, iostat=io)
+    ierr = check_nml_error (io, 'coupler_nml')
+
     do n = 1, gas_fluxes%num_bcs
       ! only do calculations if the flux has not been overridden
       if ( .not. gas_fluxes%bc(n)%field(ind_flux)%override) then
@@ -96,6 +104,47 @@ contains
           if (gas_fluxes%bc(n)%implementation .eq. 'ocmip2') then
             do i = 1, length
               if (seawater(i) == 1.) then
+                if (trim(gas_fluxes%bc(n)%name) == 'co2_flux') then
+                   
+                   if (kw_dic==0) then
+                      gas_fluxes%bc(n)%field(ind_kw)%values(i) =& 
+                           gas_fluxes%bc(n)%param(1) * gas_fields_atm%bc(n)%field(ind_u10)%values(i)**2
+                   !print*, 'prustogi: Using kw_dic from atmos_ocean_fluxes_calc' - True
+                   elseif (kw_dic==1) then
+                      gas_fluxes%bc(n)%field(ind_kw)%values(i) =&
+                          DM18_mean ( gas_fields_atm%bc(n)%field(ind_u10)%values(i))
+                   elseif (kw_dic==2) then
+                    ! PR - 12012022 - Test to check how the flux changes in the
+                    ! low Hs state when Hs<0.1 
+                    ! if (gas_fields_atm%bc(n)%field(ind_hs)%values(i)>0.5 .and.& Orignal value
+                      if (gas_fields_atm%bc(n)%field(ind_hs)%values(i)>0.1 .and.&
+                          gas_fields_atm%bc(n)%field(ind_hs)%values(i)<30.) then
+                    ! this basically says if Hs is not >0.5 m or <39.5 m we shift to DM18_mean
+                    ! Luc and Brandon found that a factor of 0.775 times
+                    ! the coefficients from his paper was needed to match the
+                    ! Wanninkhof global mean value (evaluated from JRA55 data
+                    ! with the Wanninkhof formula). 0.775 was already applied in
+                    ! DM18_mean
+                    !     gas_fluxes%bc(n)%field(ind_kw)%values(i) = 0.775*&!(Ustar,HS,SC,Alpha)
+                          gas_fluxes%bc(n)%field(ind_kw)%values(i) = & !(Ustar,HS,SC,Alpha)
+                            DM18 ( gas_fields_atm%bc(n)%field(ind_ustar)%values(i),&
+                                   gas_fields_atm%bc(n)%field(ind_hs)%values(i),&
+                                   gas_fields_ice%bc(n)%field(ind_sc_no)%values(i),&
+                                   gas_fields_ice%bc(n)%field(ind_alpha)%values(i),&
+                                   tsurf(i))
+                      else
+                          gas_fluxes%bc(n)%field(ind_kw)%values(i) =&
+                                gas_fluxes%bc(n)%param(1) *gas_fields_atm%bc(n)%field(ind_u10)%values(i)**2
+                   
+                    !     Remove lookup condition
+                    !     gas_fluxes%bc(n)%field(ind_kw)%values(i) =&
+                    !        DM18_mean ( gas_fields_atm%bc(n)%field(ind_u10)%values(i))
+                      endif
+                   endif !kw_dic
+                else
+                   gas_fluxes%bc(n)%field(ind_kw)%values(i) =&
+                           gas_fluxes%bc(n)%param(1) * gas_fields_atm%bc(n)%field(ind_u10)%values(i)**2
+                endif !gas_fluxes%bc(n)%name
                 gas_fluxes%bc(n)%field(ind_kw)%values(i) =&
                     & gas_fluxes%bc(n)%param(1) * gas_fields_atm%bc(n)%field(ind_u10)%values(i)**2
                 cair(i) = &
@@ -113,11 +162,19 @@ contains
                 gas_fluxes%bc(n)%field(ind_deltap)%values(i) =&
                     & (gas_fields_ice%bc(n)%field(ind_csurf)%values(i) - cair(i)) / &
                    (gas_fields_ice%bc(n)%field(ind_alpha)%values(i) * permeg + epsln)
+                gas_fluxes%bc(n)%field(ind_out1)%values(i) = gas_fields_atm%bc(n)%field(ind_u10)%values(i)
+                !gas_fluxes%bc(n)%field(ind_out2)%values(i) = gas_fields_atm%bc(n)%field(ind_ustar)%values(i)
+                ! Modification by prustogi - 01/13/2023 - to test output
+                ! of U10N !Warning 
+                ! gas_fluxes%bc(n)%field(ind_deltap)%values(i) =&
+                !    (gas_fields_atm%bc(n)%field(ind_u10)%values(i))
               else
                 gas_fluxes%bc(n)%field(ind_kw)%values(i) = 0.0
                 gas_fluxes%bc(n)%field(ind_flux)%values(i) = 0.0
                 gas_fluxes%bc(n)%field(ind_flux0)%values(i) = 0.0
                 gas_fluxes%bc(n)%field(ind_deltap)%values(i) = 0.0
+                gas_fluxes%bc(n)%field(ind_out1)%values(i) = 0.0
+                !gas_fluxes%bc(n)%field(ind_out2)%values(i) = 0.0
                 cair(i) = 0.0
               endif
             enddo
@@ -444,4 +501,90 @@ contains
     ! in n.s/m^2 (pa.s)
     n_air = sv_0+(sv_1*t)+(sv_2*t**2)+(sv_3*t**3)+(sv_4*t**4)
   end function n_air
+  !> A basic linear interpolation.  Is there a tool in FMS already?
+  real function interp_linear(XI,YI,XO)
+    real, intent(in), dimension(:) :: XI, YI
+    real, intent(in) :: XO
+    integer :: I,N
+    N=size(XI)
+    if (XO<XI(1)) then
+       interp_linear = 0.
+       return
+    elseif (XO>XI(N)) then
+       interp_linear = YI(N)
+       return
+    else
+       do i=2,N
+          if (XI(i)>XO) then
+             interp_linear = YI(i-1)+(XO-XI(i-1))*(YI(i)-YI(i-1))/(XI(i)-XI(i-1))
+             return
+          endif
+       enddo
+    endif
+    interp_linear = -999.
+  end function interp_linear
+
+  !> DM18 mean KW in m/s
+  real function DM18_mean(U10)
+    real, intent(in) :: U10 !< wind speed in m/s
+    !/ Defining a look-up table.
+    real, parameter, dimension(42) :: &
+         U10table = (/&
+          0.,            0.64119104,   1.55962283,   2.53868778,   3.52982184,&
+          4.51815114,    5.51201397,   6.50414836,   7.48559029,   8.48238844,&
+          9.47579109,   10.48318341,  11.47809756,  12.47843195,  13.47547521,&
+         14.47356684,   15.47276396,  16.47617237,  17.47051939,  18.46189453,&
+         19.46144313,   20.45343019,  21.45670896,  22.45650745,  23.45583207,&
+         24.45696779,   25.45506134,  26.4551677,   27.45797992,  28.45880982,&
+         29.46211083,   30.45823377,  31.45787607,  32.45438511,  33.45634555,&
+         34.45785125,   35.46573798,  36.45633558,  37.47961353,  38.45226419,&
+         39.44741611,  100./)
+    real, parameter, dimension(42) :: &
+         KWtable = (/&
+         0.00000000e+00, 8.33780697e-01, 2.01223280e+00, 3.26239166e+00,&
+         4.75191128e+00, 6.60394439e+00, 8.82130898e+00, 1.13624181e+01,&
+         1.42113667e+01, 1.75314036e+01, 2.13490067e+01, 2.58402723e+01,&
+         3.07720960e+01, 3.63315584e+01, 4.25192163e+01, 4.95036107e+01,&
+         5.73993068e+01, 6.61515303e+01, 7.60878357e+01, 8.63987500e+01,&
+         9.68969127e+01, 1.08379053e+02, 1.20902745e+02, 1.34376992e+02,&
+         1.49098682e+02, 1.63985525e+02, 1.78576016e+02, 1.91774283e+02,&
+         2.05455138e+02, 2.20407011e+02, 2.34877452e+02, 2.50304792e+02,&
+         2.66092352e+02, 2.83209977e+02, 3.00138583e+02, 3.16192852e+02,&
+         3.36680945e+02, 3.55027786e+02, 3.76986764e+02, 3.98538587e+02,&
+         4.22731874e+02, 1.47210294e+03/)
+    real, parameter :: cph_to_ms = 1./(3600.*100.)
+    !/ Linearly interpolate over the look-up table
+    DM18_mean = interp_linear(U10table,KWtable,U10) * cph_to_ms
+  end function DM18_mean
+
+  !> DM18 KW in m/s
+  real function DM18(Ustar,HS,SC,Alpha,SST)
+    real, intent(in) :: Ustar, &!< wind speed in m s-1, ustar_air
+                        Hs, &   !< wave height in m
+                        SC, &   !< Dimensionless Schmidt number
+                        Alpha, &!< Solubility in mol m-3 atm-1;
+                        SST     !< SST in K
+! Note that the model output is ustar_water, Ustar_air^2*rho_air=Ustar_water^2*rho_water.
+! rho_air=1.225 kg/m3; rho_water=1035 kg/m3
+   ! real, parameter :: c_nb = 1.33e-4 !#COARE_EXP_01 !03292022< Non-bubble flux coefficient (dimensionless)
+   ! real, parameter :: c_b = 0.97e-5 !#1.32e-5 !< Bubble flux coefficient (s2 m-2)
+    real, parameter :: c_nb = 1.29e-4 !#NCAR_EXP_02 !03292022< Non-bubble flux coefficient (dimensionless)
+    real, parameter :: c_b = 1.28e-5 !#1.32e-5 !< Bubble flux coefficient (s2 m-2)
+    real, parameter :: SC_CO2=660 !< Schmidt number for CO2 at standard (?) conditions
+    real, parameter :: gamma = 5./3 !<exponent on ustar (DM18)
+    real, parameter :: zeta = 2./3  !< exponent on g*Hs (DM18)
+    real, parameter :: atm2pa = 1./101325. !< pressure conversion factor
+    real, parameter :: R = 8.314 !< Ideal gas constant, units: k*mol/m3/Pa (k is kelvin)
+    real, parameter :: grav=9.81 !<Gravity (m s-2) should be defined elsewhere?
+    ! Test to see what the no bubble and bubble terms are like, comment out one
+    ! part and save the other, see how it looks - Paridhi Rustogi - 01132023
+    DM18 = c_nb*Ustar +&
+           c_b*sqrt(SC/SC_CO2)*(Ustar**gamma)*((grav*Hs)**zeta)/&
+           (Alpha*atm2pa*R*SST)
+    ! prustogi
+    !DM18 = c_nb*Ustar !+&
+    !  c_b*sqrt(SC/SC_CO2)*(Ustar**gamma)*((grav*Hs)**zeta)/&
+    !       (Alpha*atm2pa*R*SST)
+    !DM18 = 1e-5*Alpha*atm2pa*R*SST
+  end function DM18
 end module atmos_ocean_fluxes_calc_mod
