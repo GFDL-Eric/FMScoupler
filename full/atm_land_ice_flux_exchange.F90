@@ -120,7 +120,7 @@ use FMSconstants, only: rdgas, rvgas, cp_air, stefan, WTMAIR, HLV, HLF, Radius, 
   integer :: id_co2_bot, id_co2_flux_pcair_atm, id_o2_flux_pcair_atm
 
   integer, allocatable :: id_tr_atm(:), id_tr_surf(:), id_tr_flux(:), id_tr_mol_flux(:)
-  integer, allocatable :: id_tr_mol_flux0(:) !f1p
+  integer, allocatable :: id_tr_mol_flux0(:), id_tr_out1(:), id_tr_out2(:) !f1p ! prustogi-bgr
   integer, allocatable :: id_tr_flux_land(:), id_tr_mol_flux_land(:)
 
   ! id's for cmip specific fields
@@ -680,7 +680,7 @@ contains
          ex_rough_scale,&
          ex_q_star,     &
          ex_cd_q,       &
-         ex_ref, ex_ref_u, ex_ref_v, ex_u10, &
+         ex_ref, ex_ref_u, ex_ref_v, ex_u10, ex_u10N, & !BGR
          ex_ref2,       &
          ex_t_ref,      &
          ex_qs_ref,     &
@@ -1144,7 +1144,7 @@ contains
             ex_gust(is:ie),                                                        &
             ex_flux_t(is:ie), ex_flux_tr(is:ie,isphum), ex_flux_lw(is:ie), ex_flux_u(is:ie), ex_flux_v(is:ie),         &
             ex_cd_m(is:ie),   ex_cd_t(is:ie), ex_cd_q(is:ie),                                    &
-            ex_wind(is:ie),   ex_u_star(is:ie), ex_b_star(is:ie), ex_q_star(is:ie),                     &
+            ex_wind(is:ie),   ex_u10N(is:ie), ex_u_star(is:ie), ex_b_star(is:ie), ex_q_star(is:ie),                    & !BGR
             ex_dhdt_surf(is:ie), ex_dedt_surf(is:ie), ex_dfdtr_surf(is:ie,isphum),  ex_drdt_surf(is:ie),        &
             ex_dhdt_atm(is:ie),  ex_dfdtr_atm(is:ie,isphum),  ex_dtaudu_atm(is:ie), ex_dtaudv_atm(is:ie),       &
             dt,                                                             &
@@ -1188,6 +1188,9 @@ contains
        do i = is,ie
           ex_u10(i) = 0.
           if(ex_avail(i)) then
+            ! prustogi
+            ! ex_ref_u(i) = ex_u_surf(i) + (ex_u_atm(i)-ex_u_surf(i)) * ex_del_m(i) !PR
+            ! ex_ref_u(i) = ex_u_surf(i) + (ex_u_atm(i)-ex_u_surf(i)) * ex_del_m(i) !PR
              ex_ref_u(i) = ex_u_surf(i) + (ex_u_atm(i)-ex_u_surf(i)) * ex_del_m(i)
              ex_ref_v(i) = ex_v_surf(i) + (ex_v_atm(i)-ex_v_surf(i)) * ex_del_m(i)
              ex_u10(i) = sqrt(ex_ref_u(i)**2 + ex_ref_v(i)**2)
@@ -1197,7 +1200,11 @@ contains
           if (atm%fields%bc(n)%use_10m_wind_speed) then  !{
              if (.not. ex_gas_fields_atm%bc(n)%field(ind_u10)%override) then  !{
                 do i = is,ie
-                   ex_gas_fields_atm%bc(n)%field(ind_u10)%values(i) = ex_u10(i)
+                   !BGR - do we want a namelist option to not use u10 neutral/relative? ! prustogi-bgr
+                   !ex_gas_fields_atm%bc(n)%field(ind_u10)%values(i) = ex_u10(i)      
+                   ex_gas_fields_atm%bc(n)%field(ind_u10)%values(i) = ex_u10N(i)
+                   ex_gas_fields_atm%bc(n)%field(ind_ustar)%values(i) = ex_u_star(i)
+                   ex_gas_fields_atm%bc(n)%field(ind_hs)%values(i) = ex_hs(i)
                 enddo
              endif  !}
           endif  !}
@@ -1231,6 +1238,15 @@ contains
          if (id_tr_mol_flux0(m) .gt. 0) then
             call get_from_xgrid (diag_atm, 'ATM', ex_gas_fluxes%bc(n)%field(ind_flux0)%values(:), xmap_sfc)
             used = send_data ( id_tr_mol_flux0(m), diag_atm, Time )
+         end if
+         ! prustogi-bgr
+         if (id_tr_out1(m) .gt. 0) then
+            call get_from_xgrid (diag_atm, 'ATM',ex_gas_fluxes%bc(n)%field(ind_out1)%values(:), xmap_sfc)
+            used = send_data ( id_tr_out1(m), diag_atm, Time )
+         end if
+         if (id_tr_out2(m) .gt. 0) then
+            call get_from_xgrid (diag_atm, 'ATM',ex_gas_fluxes%bc(n)%field(ind_out2)%values(:), xmap_sfc)
+            used = send_data ( id_tr_out2(m), diag_atm, Time )
          end if
       end if
    end do
@@ -3649,6 +3665,8 @@ contains
     allocate(id_tr_flux(n_exch_tr))
     allocate(id_tr_mol_flux(n_exch_tr))
     allocate(id_tr_mol_flux0(n_exch_tr))
+    allocate(id_tr_out1(n_exch_tr)) ! prustogi-bgr
+    allocate(id_tr_out2(n_exch_tr)) ! prustogi-bgr
 
     do tr = 1, n_exch_tr
        call get_tracer_names( MODEL_ATMOS, tr_table(tr)%atm, name, longname, units )
@@ -3677,7 +3695,10 @@ contains
 !f1p
        id_tr_mol_flux0(tr) = register_diag_field(mod_name, trim(name)//'_mol_flux_atm0', atmos_axes, Time, &
             'gross flux of '//trim(longname), 'mol/(m2 s)')
-
+       id_tr_out1(tr) = register_diag_field(mod_name, trim(name)//'_u10', atmos_axes, Time, &
+            'wind speed in parameterization of '//trim(longname), 'm/s')    ! prustogi-bgr
+       id_tr_out2(tr) = register_diag_field(mod_name, trim(name)//'_ust', atmos_axes, Time, &
+            'wind friction in parameterization of '//trim(longname), 'm/s') ! prustogi-bgr
     enddo
 
     ! 2017/08/08 jgj add diagnostics for co2 data overrides even if co2 is not a tracer
